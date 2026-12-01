@@ -1446,99 +1446,210 @@
   // =========================================================================
   // Step & Walking Tracker Engine
   // =========================================================================
-  function calculateMetrics(steps) {
+ function calculateMetrics(steps) {
     const distKm = (steps * 0.00078).toFixed(2);
     const distMiles = (steps * 0.00048).toFixed(2);
     const calories = Math.round(steps * 0.04);
     const activeMinutes = Math.round(steps / 100);
-    const percent = Math.min(100, Math.round((steps / state.activity.goal) * 100));
 
-    return { distKm, distMiles, calories, activeMinutes, percent };
-  }
+    const percent = Math.min(
+        100,
+        Math.round((steps / state.activity.goal) * 100)
+    );
 
-  function addSteps(count) {
+    return {
+        distKm,
+        distMiles,
+        calories,
+        activeMinutes,
+        percent
+    };
+}
+
+
+// Add Steps
+function addSteps(count) {
+    count = Number(count);
+
+    if (!Number.isFinite(count) || count <= 0) {
+        return;
+    }
+
     state.activity.steps += count;
-    const todayHist = state.activity.history.find(h => h.day === 'Today');
+
+    // Update today's history only
+    const todayHist = state.activity.history.find(
+        h => h.day === 'Today'
+    );
+
     if (todayHist) {
-      todayHist.steps = state.activity.steps;
+        todayHist.steps = state.activity.steps;
     }
 
     saveState();
+
     renderActivityView();
     renderDashboardView();
-  }
+}
 
-  function handleSaveCustomSteps(e) {
-    e.preventDefault();
-    const count = parseInt(document.getElementById('input-custom-steps').value, 10) || 0;
-    const newGoal = parseInt(document.getElementById('input-step-goal').value, 10);
 
-    if (newGoal && newGoal >= 1000) {
-      state.activity.goal = newGoal;
+// Reset Today's Steps
+function resetTodaySteps() {
+
+    const confirmReset = confirm(
+        "Are you sure you want to reset today's steps to 0?"
+    );
+
+    if (!confirmReset) {
+        return;
     }
 
+    // Stop walking simulator if it is active
+    if (state.walkingSimulatorActive) {
+        toggleWalkingSimulator();
+    }
+
+    // Reset today's step count only
+    state.activity.steps = 0;
+
+    // Update today's history only
+    const todayHist = state.activity.history.find(
+        h => h.day === 'Today'
+    );
+
+    if (todayHist) {
+        todayHist.steps = 0;
+    }
+
+    // Save updated data
+    saveState();
+
+    // Refresh dashboard
+    renderActivityView();
+    renderDashboardView();
+
+    alert("Today's steps have been reset to 0!");
+}
+
+
+// Save Custom Steps
+function handleSaveCustomSteps(e) {
+    e.preventDefault();
+
+    const count = parseInt(
+        document.getElementById('input-custom-steps').value,
+        10
+    ) || 0;
+
+    const newGoal = parseInt(
+        document.getElementById('input-step-goal').value,
+        10
+    );
+
+    // Update daily goal if valid
+    if (newGoal && newGoal >= 1000) {
+        state.activity.goal = newGoal;
+    }
+
+    // Add custom steps
     if (count > 0) {
-      addSteps(count);
+        addSteps(count);
     } else {
-      saveState();
-      renderActivityView();
-      renderDashboardView();
+        saveState();
+
+        renderActivityView();
+        renderDashboardView();
     }
 
     closeModal('modal-log-steps');
-  }
+}
 
-  function toggleWalkingSimulator() {
-    state.walkingSimulatorActive = !state.walkingSimulatorActive;
+
+// Walking Simulator
+function toggleWalkingSimulator() {
+
+    state.walkingSimulatorActive =
+        !state.walkingSimulatorActive;
 
     if (state.walkingSimulatorActive) {
-      if (dom.btnToggleWalkingSim) {
-        dom.btnToggleWalkingSim.className = 'btn btn-outline';
-        dom.btnToggleWalkingSim.innerHTML = `
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <rect width="18" height="18" x="3" y="3" rx="2"/>
-          </svg>
-          <span>Stop Walking Mode</span>
-        `;
-      }
-      if (dom.walkerAvatar) {
-        dom.walkerAvatar.classList.add('walking');
-      }
-      if (dom.simStatusTitle) {
-        dom.simStatusTitle.textContent = 'Active Walk in Progress! 🏃';
-      }
-      if (dom.simStatusDesc) {
-        dom.simStatusDesc.textContent = 'Simulating real-time walking cadence (~110 steps/min). Keeping your heart strong!';
-      }
 
-      state.walkingIntervalId = setInterval(() => {
-        addSteps(2);
-      }, 1000);
+        // Start Walking Mode
+        if (dom.btnToggleWalkingSim) {
+            dom.btnToggleWalkingSim.className = 'btn btn-outline';
+
+            dom.btnToggleWalkingSim.innerHTML = `
+                <svg width="16" height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5">
+
+                    <rect width="18" height="18"
+                        x="3" y="3" rx="2"/>
+                </svg>
+
+                <span>Stop Walking Mode</span>
+            `;
+        }
+
+        if (dom.walkerAvatar) {
+            dom.walkerAvatar.classList.add('walking');
+        }
+
+        if (dom.simStatusTitle) {
+            dom.simStatusTitle.textContent =
+                'Active Walk in Progress! 🏃';
+        }
+
+        if (dom.simStatusDesc) {
+            dom.simStatusDesc.textContent =
+                'Simulating real-time walking cadence (~110 steps/min). Keeping your heart strong!';
+        }
+
+        // Add steps automatically
+        state.walkingIntervalId = setInterval(() => {
+            addSteps(2);
+        }, 1000);
+
     } else {
-      clearInterval(state.walkingIntervalId);
-      state.walkingIntervalId = null;
 
-      if (dom.btnToggleWalkingSim) {
-        dom.btnToggleWalkingSim.className = 'btn btn-success';
-        dom.btnToggleWalkingSim.innerHTML = `
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
-          </svg>
-          <span>Start Walking Mode</span>
-        `;
-      }
-      if (dom.walkerAvatar) {
-        dom.walkerAvatar.classList.remove('walking');
-      }
-      if (dom.simStatusTitle) {
-        dom.simStatusTitle.textContent = 'Live Walk Pedometer Simulator';
-      }
-      if (dom.simStatusDesc) {
-        dom.simStatusDesc.textContent = 'Turn on during your walk to log steps automatically in real-time.';
-      }
+        // Stop Walking Mode
+        clearInterval(state.walkingIntervalId);
+
+        state.walkingIntervalId = null;
+
+        if (dom.btnToggleWalkingSim) {
+            dom.btnToggleWalkingSim.className = 'btn btn-success';
+
+            dom.btnToggleWalkingSim.innerHTML = `
+                <svg width="16" height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5">
+
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+
+                <span>Start Walking Mode</span>
+            `;
+        }
+
+        if (dom.walkerAvatar) {
+            dom.walkerAvatar.classList.remove('walking');
+        }
+
+        if (dom.simStatusTitle) {
+            dom.simStatusTitle.textContent =
+                'Live Walk Pedometer Simulator';
+        }
+
+        if (dom.simStatusDesc) {
+            dom.simStatusDesc.textContent =
+                'Turn on during your walk to log steps automatically in real-time.';
+        }
     }
-  }
-
+}
   // =========================================================================
   // Hydration & Vitals Management
   // =========================================================================
