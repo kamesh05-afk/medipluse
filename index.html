@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,9 +8,11 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#2563eb">
-  <meta name="description" content="Intelligent medicine reminder, persistent beep alarm, smart inventory stock tracker, and daily step pedometer wellness companion.">
+  <meta name="description"
+    content="Intelligent medicine reminder, prescription scanner, persistent beep alarm, smart inventory stock tracker, and daily step pedometer wellness companion.">
   <link rel="apple-touch-icon" href="icon-192.png">
 </head>
+
 <body>
 
   <!-- =========================================================================
@@ -19,19 +22,22 @@
     <div class="auth-card">
       <div class="auth-brand-badge">
         <div class="auth-badge-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
-            <path d="m8.5 8.5 7 7"/>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+            <path d="m8.5 8.5 7 7" />
           </svg>
         </div>
         <div>
           <h2 class="auth-title">Welcome to MediPulse</h2>
-          <p class="auth-subtitle">Patient Setup & Secure Sign-In Portal</p>
+          <p class="auth-subtitle">Patient Setup, Prescription Scanner &amp; Sign-In Portal</p>
         </div>
       </div>
 
       <div class="auth-notice">
-        <strong>🔒 Privacy First:</strong> Please provide your patient information below before entering. This ensures medication doses, stock refill notifications, emergency alerts, and audible reminder beeps are customized for you.
+        <strong>🔒 Privacy First:</strong> Provide your patient details and scan your doctor's prescription below before
+        entering. MediPulse will automatically build your daily medicine schedule, stock tracker, and audible beep
+        reminders.
       </div>
 
       <form id="form-patient-auth" onsubmit="app.handleAuthLogin(event)">
@@ -71,8 +77,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">Residential Address & City *</label>
-          <input type="text" class="form-input" id="auth-address" placeholder="e.g. 742 Evergreen Terrace, Springfield" required>
+          <label class="form-label">Residential Address &amp; City *</label>
+          <input type="text" class="form-input" id="auth-address" placeholder="e.g. 742 Evergreen Terrace, Springfield"
+            required>
         </div>
 
         <div class="form-row">
@@ -81,32 +88,102 @@
             <input type="tel" class="form-input" id="auth-phone" placeholder="e.g. +1 555-0142" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Emergency Caregiver Contact & Phone *</label>
-            <input type="text" class="form-input" id="auth-ice" placeholder="e.g. Mary Smith (Wife) - +1 555-0199" required>
+            <label class="form-label">Emergency Caregiver Contact &amp; Phone *</label>
+            <input type="text" class="form-input" id="auth-ice" placeholder="e.g. Mary Smith (Wife) - +1 555-0199"
+              required>
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Known Drug Allergies / Conditions (Optional)</label>
-          <input type="text" class="form-input" id="auth-allergies" placeholder="e.g. Penicillin, Peanuts, Hypertension">
+          <input type="text" class="form-input" id="auth-allergies"
+            placeholder="e.g. Penicillin, Peanuts, Hypertension">
+        </div>
+
+        <!-- ===============================================================
+             PRESCRIPTION SCANNER & DAILY MEDICINE PLAN GENERATOR
+             =============================================================== -->
+        <div class="rx-scanner-box" id="rx-scanner-box">
+          <div class="rx-scanner-header">
+            <div>
+              <h3 class="rx-scanner-title">📋 Scan Prescription to Auto-Schedule Daily Plan</h3>
+              <p class="rx-scanner-sub">Upload a prescription photo, use your camera, or paste prescription text to
+                build your daily reminder schedule automatically.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" id="btn-load-sample-rx"
+              title="Load sample prescription">
+              ⚡ Sample Rx
+            </button>
+          </div>
+
+          <!-- Scan Input Actions -->
+          <div class="rx-scan-actions">
+            <label class="btn btn-sm btn-outline rx-upload-btn" for="auth-rx-file">
+              🖼️ Upload Rx Image / File
+              <input type="file" id="auth-rx-file" accept="image/*,.txt" style="display: none;">
+            </label>
+            <button type="button" class="btn btn-sm btn-outline" id="btn-rx-camera">
+              📷 Scan with Camera
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-rx-parse">
+              🔍 Scan &amp; Generate Plan
+            </button>
+          </div>
+
+          <!-- Live Camera Viewfinder (Hidden until opened) -->
+          <div class="rx-camera-panel" id="rx-camera-panel" style="display: none;">
+            <video id="rx-camera-video" autoplay playsinline></video>
+            <canvas id="rx-camera-canvas" style="display: none;"></canvas>
+            <div class="rx-camera-controls">
+              <button type="button" class="btn btn-sm btn-success" id="btn-rx-capture">📸 Capture &amp; Scan</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btn-rx-close-cam">Close Camera</button>
+            </div>
+          </div>
+
+          <!-- Uploaded/Captured Image Preview & OCR Status -->
+          <div class="rx-image-preview-wrap" id="rx-image-preview-wrap" style="display: none;">
+            <img id="rx-image-preview" alt="Scanned prescription preview">
+            <div class="rx-ocr-status" id="rx-ocr-status">
+              <span id="rx-ocr-status-text">Ready to scan...</span>
+              <div class="rx-ocr-bar-track" id="rx-ocr-bar-track" style="display: none;">
+                <div class="rx-ocr-bar-fill" id="rx-ocr-bar-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prescription Text Box -->
+          <div class="form-group" style="margin-bottom: 10px; margin-top: 10px;">
+            <label class="form-label" for="auth-rx-text">Prescription Details / Scanned Text</label>
+            <textarea class="form-textarea rx-textarea" id="auth-rx-text" rows="4"
+              placeholder="Example:&#10;Metformin 500mg Tablet - 1-0-1 After Food (30 tabs)&#10;Lisinopril 10mg - Once daily Morning With Food&#10;Atorvastatin 20mg - 0-0-1 Night After Food (15 days)"></textarea>
+          </div>
+
+          <!-- Generated Daily Medicine Schedule Preview -->
+          <div id="auth-rx-preview" class="rx-schedule-preview" style="display: none;">
+            <div class="rx-preview-header">
+              <span id="rx-preview-count">✅ 0 Doses Scheduled Daily</span>
+              <button type="button" class="btn-clear-rx" id="btn-rx-clear">Clear Plan</button>
+            </div>
+            <div id="auth-rx-preview-list" class="rx-preview-list">
+              <!-- Dynamically injected scanned schedule rows -->
+            </div>
+          </div>
         </div>
 
         <div style="display: flex; gap: 12px; margin-top: 24px; align-items: center;">
           <button type="submit" class="btn btn-primary btn-lg" style="flex: 1;">
-            Sign In & Enter MediPulse ➔
+            Sign In &amp; Activate Daily Plan ➔
           </button>
           <button type="button" class="btn btn-outline" id="btn-quick-fill-demo" title="Auto-fill sample data">
             ⚡ Quick Demo Fill
           </button>
         </div>
 
-        <div style="text-align: center; margin-top: 22px; padding-top: 16px; border-top: 1px dashed var(--border-color); font-size: 0.9rem; color: var(--text-muted); font-weight: 600; letter-spacing: 0.03em;">
+        <div
+          style="text-align: center; margin-top: 22px; padding-top: 16px; border-top: 1px dashed var(--border-color); font-size: 0.9rem; color: var(--text-muted); font-weight: 600; letter-spacing: 0.03em;">
           ✨ Developed by JKK
         </div>
       </form>
-    </div>
-    <div style="margin-top: 16px; text-align: center; font-size: 0.85rem; color: rgba(255, 255, 255, 0.75); font-weight: 600; letter-spacing: 0.04em;">
-      Daily Health Care
     </div>
   </div>
 
@@ -118,9 +195,10 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
-            <path d="m8.5 8.5 7 7"/>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+            <path d="m8.5 8.5 7 7" />
           </svg>
         </div>
         <div>
@@ -132,18 +210,18 @@
       <nav class="nav-menu">
         <a class="nav-item active" data-tab="dashboard">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect width="7" height="9" x="3" y="3" rx="1"/>
-            <rect width="7" height="5" x="14" y="3" rx="1"/>
-            <rect width="7" height="9" x="14" y="12" rx="1"/>
-            <rect width="7" height="5" x="3" y="16" rx="1"/>
+            <rect width="7" height="9" x="3" y="3" rx="1" />
+            <rect width="7" height="5" x="14" y="3" rx="1" />
+            <rect width="7" height="9" x="14" y="12" rx="1" />
+            <rect width="7" height="5" x="3" y="16" rx="1" />
           </svg>
           <span>Dashboard</span>
         </a>
 
         <a class="nav-item" data-tab="schedule">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/>
-            <polyline points="12 6 12 12 16 14"/>
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
           </svg>
           <span>Today's Schedule</span>
           <span class="nav-badge" id="badge-due-count" style="display: none;">0</span>
@@ -151,10 +229,11 @@
 
         <a class="nav-item" data-tab="inventory">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="m7.5 4.27 9 5.15"/>
-            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
-            <path d="m3.3 7 8.7 5 8.7-5"/>
-            <path d="M12 22V12"/>
+            <path d="m7.5 4.27 9 5.15" />
+            <path
+              d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+            <path d="m3.3 7 8.7 5 8.7-5" />
+            <path d="M12 22V12" />
           </svg>
           <span>Medicine Stock</span>
           <span class="nav-badge warning" id="badge-low-stock" style="display: none;">0</span>
@@ -162,30 +241,31 @@
 
         <a class="nav-item" data-tab="activity">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M13 4v16"/>
-            <path d="M17 8v8"/>
-            <path d="M21 10v4"/>
-            <path d="M9 2v20"/>
-            <path d="M5 6v12"/>
-            <path d="M1 9v6"/>
+            <path d="M13 4v16" />
+            <path d="M17 8v8" />
+            <path d="M21 10v4" />
+            <path d="M9 2v20" />
+            <path d="M5 6v12" />
+            <path d="M1 9v6" />
           </svg>
-          <span>Daily Steps & Activity</span>
+          <span>Daily Steps &amp; Activity</span>
         </a>
 
         <a class="nav-item" data-tab="vitals">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+            <path
+              d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
           </svg>
-          <span>Vitals & Hydration</span>
+          <span>Vitals &amp; Hydration</span>
         </a>
 
         <a class="nav-item" data-tab="doctor-summary">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
-            <polyline points="10 9 9 9 8 9"/>
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+            <polyline points="10 9 9 9 8 9" />
           </svg>
           <span>Doctor / RX Report</span>
         </a>
@@ -206,8 +286,9 @@
           <button class="logout-link-btn" onclick="app.handleLogout()">
             🚪 Log Out / Switch Account
           </button>
-          <div style="text-align: center; font-size: 0.74rem; color: var(--text-muted); font-weight: 600; margin-top: 4px; border-top: 1px dashed var(--border-color); padding-top: 6px;">
-            ✨ Developed by Kamesh
+          <div
+            style="text-align: center; font-size: 0.74rem; color: var(--text-muted); font-weight: 600; margin-top: 4px; border-top: 1px dashed var(--border-color); padding-top: 6px;">
+            ✨ Developed by JKK
           </div>
         </div>
       </div>
@@ -233,11 +314,12 @@
 
         <div class="header-right">
           <!-- Add to Shortcut / Install Button -->
-          <button class="btn-shortcut-install" id="btn-install-shortcut" title="Add MediPulse to Desktop or Phone Homescreen Shortcut">
+          <button class="btn-shortcut-install" id="btn-install-shortcut"
+            title="Add MediPulse to Desktop or Phone Homescreen Shortcut">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             <span>+ Add to Shortcut</span>
           </button>
@@ -249,24 +331,28 @@
           </div>
 
           <!-- Sound Alarm Toggle (Beeps & Chimes) -->
-          <button class="icon-btn active-sound" id="btn-toggle-sound" title="Toggle Beep & Alarm Sound Effects" aria-label="Sound Toggle">
-            <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button class="icon-btn active-sound" id="btn-toggle-sound" title="Toggle Beep & Alarm Sound Effects"
+            aria-label="Sound Toggle">
+            <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
             </svg>
           </button>
 
           <!-- Voice Announcement Toggle -->
-          <button class="icon-btn" id="btn-toggle-voice" title="Toggle Voice Announcement Reminders" aria-label="Voice Toggle">
+          <button class="icon-btn" id="btn-toggle-voice" title="Toggle Voice Announcement Reminders"
+            aria-label="Voice Toggle">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              <line x1="12" y1="19" x2="12" y2="22"/>
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="22" />
             </svg>
           </button>
 
           <!-- Senior / Accessibility High-Contrast Toggle -->
-          <button class="icon-btn" id="btn-toggle-senior" title="Senior Mode (Large Text & High Contrast)" aria-label="Senior Mode">
+          <button class="icon-btn" id="btn-toggle-senior" title="Senior Mode (Large Text & High Contrast)"
+            aria-label="Senior Mode">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"></circle>
               <path d="m4.93 4.93 14.14 14.14"></path>
@@ -275,7 +361,8 @@
 
           <!-- Theme Dark/Light Toggle -->
           <button class="icon-btn" id="btn-toggle-theme" title="Toggle Dark / Light Mode" aria-label="Dark Mode Toggle">
-            <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
               <circle cx="12" cy="12" r="5"></circle>
               <line x1="12" y1="1" x2="12" y2="3"></line>
               <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -306,10 +393,10 @@
              VIEW 1: DASHBOARD
              ========================================== -->
         <section class="tab-pane active" id="view-dashboard">
-          
+
           <!-- Key Metrics 4-Col Grid -->
           <div class="dashboard-grid">
-            
+
             <div class="card stat-card">
               <div class="stat-top">
                 <div>
@@ -336,7 +423,7 @@
                 </div>
                 <div class="stat-icon green">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
+                    <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
                   </svg>
                 </div>
               </div>
@@ -353,7 +440,7 @@
                 </div>
                 <div class="stat-icon amber">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 4v16M17 8v8M21 10v4M9 2v20M5 6v12M1 9v6"/>
+                    <path d="M13 4v16M17 8v8M21 10v4M9 2v20M5 6v12M1 9v6" />
                   </svg>
                 </div>
               </div>
@@ -370,9 +457,9 @@
                 </div>
                 <div class="stat-icon rose">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-                    <line x1="12" y1="9" x2="12" y2="13"/>
-                    <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
                   </svg>
                 </div>
               </div>
@@ -410,14 +497,16 @@
                   </svg>
                   Mark Taken (Decrements Stock)
                 </button>
-                <button class="btn btn-outline" style="color: #fff; border-color: rgba(255,255,255,0.4);" id="btn-hero-snooze">
+                <button class="btn btn-outline" style="color: #fff; border-color: rgba(255,255,255,0.4);"
+                  id="btn-hero-snooze">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="12" cy="12" r="10"></circle>
                     <polyline points="12 6 12 12 16 14"></polyline>
                   </svg>
                   Snooze 10 Mins
                 </button>
-                <button class="btn btn-outline" style="color: #fff; border-color: rgba(255,255,255,0.4);" id="btn-hero-skip">
+                <button class="btn btn-outline" style="color: #fff; border-color: rgba(255,255,255,0.4);"
+                  id="btn-hero-skip">
                   Skip
                 </button>
                 <button class="btn btn-warning" id="btn-test-urgent-beep" title="Test Urgent Reminder Beep Alarm">
@@ -431,17 +520,20 @@
               <div class="card-header">
                 <div class="card-title">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 4v16M17 8v8M21 10v4M9 2v20M5 6v12M1 9v6"/>
+                    <path d="M13 4v16M17 8v8M21 10v4M9 2v20M5 6v12M1 9v6" />
                   </svg>
                   Daily Walk Tracker
                 </div>
-                <a href="javascript:void(0)" class="btn btn-sm btn-outline" onclick="app.switchTab('activity')">View Hub</a>
+                <a href="javascript:void(0)" class="btn btn-sm btn-outline" onclick="app.switchTab('activity')">View
+                  Hub</a>
               </div>
 
               <div class="steps-circle-container">
                 <svg viewBox="0 0 36 36" class="circular-chart">
-                  <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
-                  <path class="circle-progress" id="dash-circle-progress" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                  <path class="circle-bg"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                  <path class="circle-progress" id="dash-circle-progress" stroke-dasharray="0, 100"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
                 </svg>
                 <div class="circle-text-center">
                   <div class="center-step-count" id="dash-mini-step-text">0</div>
@@ -490,8 +582,9 @@
               <div class="card-header">
                 <div class="card-title">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m7.5 4.27 9 5.15"/>
-                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                    <path d="m7.5 4.27 9 5.15" />
+                    <path
+                      d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
                   </svg>
                   Medicine Inventory Status
                 </div>
@@ -513,7 +606,8 @@
           <div class="card-header" style="margin-bottom: 24px;">
             <div>
               <h3 style="font-size: 1.4rem; font-weight: 800;">Today's Medicine Schedule</h3>
-              <p class="card-subtitle">Take your pills on time to keep your body healthy and stock updated automatically.</p>
+              <p class="card-subtitle">Take your pills on time to keep your body healthy and stock updated
+                automatically.</p>
             </div>
             <div style="display: flex; flex-wrap: wrap; gap: 10px;">
               <button class="btn btn-danger-outline" id="btn-test-urgent-beep-schedule">
@@ -543,15 +637,16 @@
         <section class="tab-pane" id="view-inventory">
           <div class="card-header" style="margin-bottom: 24px;">
             <div>
-              <h3 style="font-size: 1.4rem; font-weight: 800;">Medicine Stock & Inventory</h3>
-              <p class="card-subtitle">Track remaining pills, get refill alerts before running out, and restock in one click.</p>
+              <h3 style="font-size: 1.4rem; font-weight: 800;">Medicine Stock &amp; Inventory</h3>
+              <p class="card-subtitle">Track remaining pills, get refill alerts before running out, and restock in one
+                click.</p>
             </div>
             <div style="display: flex; gap: 10px;">
               <button class="btn btn-outline" id="btn-export-refill-list">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <polyline points="7 10 12 15 17 10"/>
-                  <line x1="12" y1="15" x2="12" y2="3"/>
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
                 Export Pharmacy Refill List
               </button>
@@ -576,14 +671,14 @@
         <section class="tab-pane" id="view-activity">
           <div class="card-header" style="margin-bottom: 24px;">
             <div>
-              <h3 style="font-size: 1.4rem; font-weight: 800;">Daily Steps & Pedometer</h3>
+              <h3 style="font-size: 1.4rem; font-weight: 800;">Daily Steps &amp; Pedometer</h3>
               <p class="card-subtitle">Walking daily improves circulation, blood pressure, and medication efficacy.</p>
             </div>
             <div style="display: flex; gap: 10px;">
               <button class="btn btn-outline" id="btn-edit-step-goal">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 20h9"/>
-                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
                 </svg>
                 Change Step Goal
               </button>
@@ -597,13 +692,16 @@
           <div class="activity-hero-card">
             <div class="ped-circle-big">
               <svg viewBox="0 0 36 36" class="circular-chart">
-                <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
-                <path class="circle-progress" id="hero-ped-progress" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                <path class="circle-bg"
+                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                <path class="circle-progress" id="hero-ped-progress" stroke-dasharray="0, 100"
+                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
               </svg>
               <div class="ped-big-text">
                 <div class="ped-big-number" id="ped-total-steps">0</div>
                 <div class="ped-big-goal" id="ped-goal-label">Goal: 10,000 steps</div>
-                <div style="font-size: 0.8rem; font-weight: 700; color: var(--success); margin-top: 4px;" id="ped-goal-status">
+                <div style="font-size: 0.8rem; font-weight: 700; color: var(--success); margin-top: 4px;"
+                  id="ped-goal-status">
                   Keep going!
                 </div>
               </div>
@@ -627,7 +725,9 @@
 
               <!-- Quick Log Buttons -->
               <div style="margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-right: 6px;">Quick Add:</span>
+                <span
+                  style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-right: 6px;">Quick
+                  Add:</span>
                 <button class="btn btn-sm btn-outline" onclick="app.addSteps(500)">+500 steps (Short walk)</button>
                 <button class="btn btn-sm btn-outline" onclick="app.addSteps(1000)">+1,000 steps</button>
                 <button class="btn btn-sm btn-outline" onclick="app.addSteps(2500)">+2,500 steps (Brisk walk)</button>
@@ -639,8 +739,10 @@
                 <div class="sim-walker-status">
                   <span class="sim-avatar-animate" id="walker-avatar">🚶</span>
                   <div>
-                    <h5 style="font-size: 0.95rem; font-weight: 700;" id="sim-status-title">Live Walk Pedometer Simulator</h5>
-                    <p style="font-size: 0.78rem; color: var(--text-muted);" id="sim-status-desc">Turn on during your walk to log steps automatically in real-time.</p>
+                    <h5 style="font-size: 0.95rem; font-weight: 700;" id="sim-status-title">Live Walk Pedometer
+                      Simulator</h5>
+                    <p style="font-size: 0.78rem; color: var(--text-muted);" id="sim-status-desc">Turn on during your
+                      walk to log steps automatically in real-time.</p>
                   </div>
                 </div>
                 <button class="btn btn-success" id="btn-toggle-walking-sim">
@@ -659,13 +761,14 @@
               <div class="card-header">
                 <div class="card-title">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="20" x2="18" y2="10"/>
-                    <line x1="12" y1="20" x2="12" y2="4"/>
-                    <line x1="6" y1="20" x2="6" y2="14"/>
+                    <line x1="18" y1="20" x2="18" y2="10" />
+                    <line x1="12" y1="20" x2="12" y2="4" />
+                    <line x1="6" y1="20" x2="6" y2="14" />
                   </svg>
-                  7-Day Walking History & Goal Completion
+                  7-Day Walking History &amp; Goal Completion
                 </div>
-                <span class="badge" style="background-color: var(--primary-light); color: var(--primary); font-size: 0.75rem; font-weight: 700; padding: 4px 8px; border-radius: var(--radius-sm);">
+                <span class="badge"
+                  style="background-color: var(--primary-light); color: var(--primary); font-size: 0.75rem; font-weight: 700; padding: 4px 8px; border-radius: var(--radius-sm);">
                   Weekly Average: <strong id="weekly-avg-steps">0</strong> steps/day
                 </span>
               </div>
@@ -678,18 +781,22 @@
               <div class="card-header">
                 <div class="card-title">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="16" x2="12" y2="12"/>
-                    <line x1="12" y1="8" x2="12.01" y2="8"/>
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
                   </svg>
-                  Smart Walking & Health Tips
+                  Smart Walking &amp; Health Tips
                 </div>
               </div>
-              <div style="font-size: 0.86rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 12px;">
-                <p>💡 <strong>Post-Meal Stroll:</strong> A 15-minute walk after lunch or dinner helps lower blood sugar spikes by up to 22%.</p>
+              <div
+                style="font-size: 0.86rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 12px;">
+                <p>💡 <strong>Post-Meal Stroll:</strong> A 15-minute walk after lunch or dinner helps lower blood sugar
+                  spikes by up to 22%.</p>
                 <p>💧 <strong>Hydration:</strong> Drink 1 glass of water for every 2,000 steps walked.</p>
-                <p>💊 <strong>Medication Timing:</strong> Take blood pressure medications at regular hours before prolonged vigorous exercise.</p>
-                <p>👟 <strong>Safe Pace:</strong> Maintain a pace where you can comfortably speak without losing breath.</p>
+                <p>💊 <strong>Medication Timing:</strong> Take blood pressure medications at regular hours before
+                  prolonged vigorous exercise.</p>
+                <p>👟 <strong>Safe Pace:</strong> Maintain a pace where you can comfortably speak without losing breath.
+                </p>
               </div>
             </div>
           </div>
@@ -701,7 +808,7 @@
         <section class="tab-pane" id="view-vitals">
           <div class="card-header" style="margin-bottom: 24px;">
             <div>
-              <h3 style="font-size: 1.4rem; font-weight: 800;">Health Vitals & Hydration Log</h3>
+              <h3 style="font-size: 1.4rem; font-weight: 800;">Health Vitals &amp; Hydration Log</h3>
               <p class="card-subtitle">Keep an eye on key health numbers alongside your medications.</p>
             </div>
             <button class="btn btn-primary" id="btn-open-log-vitals">
@@ -715,11 +822,12 @@
               <div class="card-header">
                 <div class="card-title">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
                   </svg>
                   Daily Water Hydration Tracker
                 </div>
-                <span style="font-size: 0.85rem; font-weight: 700; color: #0284c7;" id="water-intake-label">0 / 8 Glasses (0 ml)</span>
+                <span style="font-size: 0.85rem; font-weight: 700; color: #0284c7;" id="water-intake-label">0 / 8
+                  Glasses (0 ml)</span>
               </div>
               <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 12px;">
                 Tap on any glass to mark water consumed. Proper hydration aids medicine absorption.
@@ -741,11 +849,14 @@
               <div class="card-header">
                 <div class="card-title">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+                    <path
+                      d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
                   </svg>
                   Latest Health Vitals Readings
                 </div>
-                <span class="badge" style="background-color: var(--success-light); color: var(--success); padding: 4px 10px; border-radius: var(--radius-full); font-size: 0.75rem; font-weight: 700;" id="vitals-status-tag">
+                <span class="badge"
+                  style="background-color: var(--success-light); color: var(--success); padding: 4px 10px; border-radius: var(--radius-full); font-size: 0.75rem; font-weight: 700;"
+                  id="vitals-status-tag">
                   Optimal Ranges
                 </span>
               </div>
@@ -778,20 +889,21 @@
         <section class="tab-pane" id="view-doctor-summary">
           <div class="card-header" style="margin-bottom: 24px;">
             <div>
-              <h3 style="font-size: 1.4rem; font-weight: 800;">Doctor & Pharmacy Clinical Summary</h3>
-              <p class="card-subtitle">Printable medication adherence record, stock counts, and emergency medical ID.</p>
+              <h3 style="font-size: 1.4rem; font-weight: 800;">Doctor &amp; Pharmacy Clinical Summary</h3>
+              <p class="card-subtitle">Printable medication adherence record, stock counts, and emergency medical ID.
+              </p>
             </div>
             <div style="display: flex; gap: 10px;">
               <button class="btn btn-outline" onclick="window.print()">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 6 2 18 2 18 9"/>
-                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
-                  <rect width="12" height="8" x="6" y="14"/>
+                  <polyline points="6 9 6 2 18 2 18 9" />
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                  <rect width="12" height="8" x="6" y="14" />
                 </svg>
                 Print / Save PDF
               </button>
               <button class="btn btn-primary" id="btn-edit-emergency-card">
-                Edit Patient & ICE Info
+                Edit Patient &amp; ICE Info
               </button>
             </div>
           </div>
@@ -800,35 +912,42 @@
           <div class="card" style="margin-bottom: 20px; border-left: 6px solid var(--danger);">
             <div class="card-title" style="color: var(--danger); margin-bottom: 12px;">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-                <line x1="12" y1="9" x2="12" y2="13"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
               In Case of Emergency (ICE) Medical Identification
             </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; font-size: 0.9rem;">
+            <div
+              style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; font-size: 0.9rem;">
               <div>
-                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Patient Name:</span>
+                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Patient
+                  Name:</span>
                 <div style="font-weight: 700;" id="ice-patient-name">--</div>
               </div>
               <div>
-                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Blood Type & Age:</span>
+                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Blood Type &amp;
+                  Age:</span>
                 <div style="font-weight: 700;" id="ice-blood-group">--</div>
               </div>
               <div>
-                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Residential Address:</span>
+                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Residential
+                  Address:</span>
                 <div style="font-weight: 700;" id="ice-address">--</div>
               </div>
               <div>
-                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Known Allergies:</span>
+                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Known
+                  Allergies:</span>
                 <div style="font-weight: 700; color: var(--danger);" id="ice-allergies">--</div>
               </div>
               <div>
-                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Primary Physician:</span>
+                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Primary
+                  Physician:</span>
                 <div style="font-weight: 700;" id="ice-physician">Dr. Sarah Adams (+1 555-0199)</div>
               </div>
               <div>
-                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Emergency Caregiver:</span>
+                <span style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">Emergency
+                  Caregiver:</span>
                 <div style="font-weight: 700;" id="ice-contact">--</div>
               </div>
             </div>
@@ -836,9 +955,11 @@
 
           <!-- Printable Clinical Medication Table -->
           <div class="card">
-            <h4 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 16px;">Active Prescriptions & Stock Audit</h4>
+            <h4 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 16px;">Active Prescriptions &amp; Stock Audit
+            </h4>
             <div style="overflow-x: auto;">
-              <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem;" id="doc-prescription-table">
+              <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem;"
+                id="doc-prescription-table">
                 <thead>
                   <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-muted);">
                     <th style="padding: 10px;">Medication</th>
@@ -873,31 +994,37 @@
       </div>
       <div class="modal-body">
         <div style="text-align: center; margin-bottom: 20px;">
-          <div style="width: 64px; height: 64px; border-radius: var(--radius-md); background: linear-gradient(135deg, var(--primary), #4f46e5); color: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px var(--primary-glow); margin-bottom: 10px;">
+          <div
+            style="width: 64px; height: 64px; border-radius: var(--radius-md); background: linear-gradient(135deg, var(--primary), #4f46e5); color: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px var(--primary-glow); margin-bottom: 10px;">
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
-              <path d="m8.5 8.5 7 7"/>
+              <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+              <path d="m8.5 8.5 7 7" />
             </svg>
           </div>
           <h4>Never Miss a Medicine Dose!</h4>
-          <p style="font-size: 0.85rem; color: var(--text-muted);">Add MediPulse to your Desktop or Mobile Homescreen for instant access & audible beep alerts.</p>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">Add MediPulse to your Desktop or Mobile Homescreen
+            for instant access &amp; audible beep alerts.</p>
         </div>
 
-        <div style="background-color: var(--bg-subtle); padding: 14px; border-radius: var(--radius-md); margin-bottom: 14px;">
-          <h5 style="font-size: 0.92rem; font-weight: 700; margin-bottom: 6px;">🖥️ On Desktop (Chrome / Edge / Windows):</h5>
+        <div
+          style="background-color: var(--bg-subtle); padding: 14px; border-radius: var(--radius-md); margin-bottom: 14px;">
+          <h5 style="font-size: 0.92rem; font-weight: 700; margin-bottom: 6px;">🖥️ On Desktop (Chrome / Edge /
+            Windows):</h5>
           <ol style="padding-left: 20px; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;">
             <li>Look at the top URL address bar of your browser.</li>
             <li>Click the <strong>Install / App icon (⊕ or computer screen icon)</strong>.</li>
-            <li>Click <strong>Install</strong> to add a standalone shortcut to your Windows Desktop & Taskbar!</li>
-            <li>Or in Chrome/Edge menu (⋮): Select <strong>"Save and share" > "Install MediPulse"</strong>.</li>
+            <li>Click <strong>Install</strong> to add a standalone shortcut to your Windows Desktop &amp; Taskbar!</li>
+            <li>Or in Chrome/Edge menu (⋮): Select <strong>"Save and share" &gt; "Install MediPulse"</strong>.</li>
           </ol>
         </div>
 
         <div style="background-color: var(--bg-subtle); padding: 14px; border-radius: var(--radius-md);">
           <h5 style="font-size: 0.92rem; font-weight: 700; margin-bottom: 6px;">📱 On Mobile (Android / iPhone):</h5>
           <ol style="padding-left: 20px; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;">
-            <li>In Chrome on Android: Tap the <strong>⋮ (three dots)</strong> menu and select <strong>"Add to Home screen"</strong>.</li>
-            <li>In Safari on iPhone: Tap the <strong>Share</strong> button (box with arrow) and tap <strong>"Add to Home Screen"</strong>.</li>
+            <li>In Chrome on Android: Tap the <strong>⋮ (three dots)</strong> menu and select <strong>"Add to Home
+                screen"</strong>.</li>
+            <li>In Safari on iPhone: Tap the <strong>Share</strong> button (box with arrow) and tap <strong>"Add to
+                Home Screen"</strong>.</li>
           </ol>
         </div>
       </div>
@@ -924,15 +1051,16 @@
       <form id="form-add-medicine" onsubmit="app.handleSaveMedicine(event)">
         <div class="modal-body">
           <input type="hidden" id="med-edit-id" value="">
-          
+
           <div class="form-group">
             <label class="form-label">Medicine Name *</label>
-            <input type="text" class="form-input" id="input-med-name" placeholder="e.g., Metformin, Lisinopril, Aspirin" required>
+            <input type="text" class="form-input" id="input-med-name" placeholder="e.g., Metformin, Lisinopril, Aspirin"
+              required>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Dosage & Unit *</label>
+              <label class="form-label">Dosage &amp; Unit *</label>
               <input type="text" class="form-input" id="input-med-dosage" placeholder="e.g. 500 mg, 1 tablet" required>
             </div>
             <div class="form-group">
@@ -1024,17 +1152,21 @@
         <div class="modal-body">
           <input type="hidden" id="refill-med-id" value="">
           <p style="font-size: 0.95rem; margin-bottom: 14px;" id="refill-modal-med-title">Refilling: --</p>
-          
+
           <div class="form-group">
             <label class="form-label">Pills / Doses to Add</label>
             <input type="number" class="form-input" id="input-refill-quantity" min="1" value="30" required>
           </div>
 
           <div style="display: flex; gap: 8px; margin-top: 10px;">
-            <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('input-refill-quantity').value = 10">+10</button>
-            <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('input-refill-quantity').value = 30">+30 (1 Month)</button>
-            <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('input-refill-quantity').value = 60">+60 (2 Months)</button>
-            <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('input-refill-quantity').value = 90">+90 (3 Months)</button>
+            <button type="button" class="btn btn-sm btn-outline"
+              onclick="document.getElementById('input-refill-quantity').value = 10">+10</button>
+            <button type="button" class="btn btn-sm btn-outline"
+              onclick="document.getElementById('input-refill-quantity').value = 30">+30 (1 Month)</button>
+            <button type="button" class="btn btn-sm btn-outline"
+              onclick="document.getElementById('input-refill-quantity').value = 60">+60 (2 Months)</button>
+            <button type="button" class="btn btn-sm btn-outline"
+              onclick="document.getElementById('input-refill-quantity').value = 90">+90 (3 Months)</button>
           </div>
         </div>
         <div class="modal-footer">
@@ -1051,14 +1183,15 @@
   <div class="modal-backdrop" id="modal-log-steps">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 style="font-size: 1.15rem; font-weight: 700;">Log Steps & Walking Activity</h3>
+        <h3 style="font-size: 1.15rem; font-weight: 700;">Log Steps &amp; Walking Activity</h3>
         <button class="icon-btn" onclick="app.closeModal('modal-log-steps')">✕</button>
       </div>
       <form id="form-log-steps" onsubmit="app.handleSaveCustomSteps(event)">
         <div class="modal-body">
           <div class="form-group">
             <label class="form-label">Steps Walked to Add</label>
-            <input type="number" class="form-input" id="input-custom-steps" min="1" max="100000" placeholder="e.g. 1500" required>
+            <input type="number" class="form-input" id="input-custom-steps" min="1" max="100000" placeholder="e.g. 1500"
+              required>
           </div>
           <div class="form-group">
             <label class="form-label">Daily Goal (Optional)</label>
@@ -1119,7 +1252,7 @@
   <div class="modal-backdrop" id="modal-edit-ice">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 style="font-size: 1.15rem; font-weight: 700;">Edit Patient Profile & ICE Info</h3>
+        <h3 style="font-size: 1.15rem; font-weight: 700;">Edit Patient Profile &amp; ICE Info</h3>
         <button class="icon-btn" onclick="app.closeModal('modal-edit-ice')">✕</button>
       </div>
       <form id="form-edit-ice" onsubmit="app.handleSaveIce(event)">
@@ -1130,7 +1263,7 @@
               <input type="text" class="form-input" id="input-ice-name" required>
             </div>
             <div class="form-group">
-              <label class="form-label">Age & Blood Type</label>
+              <label class="form-label">Age &amp; Blood Type</label>
               <input type="text" class="form-input" id="input-ice-blood" required>
             </div>
           </div>
@@ -1143,11 +1276,11 @@
             <input type="text" class="form-input" id="input-ice-allergies">
           </div>
           <div class="form-group">
-            <label class="form-label">Primary Physician & Phone</label>
+            <label class="form-label">Primary Physician &amp; Phone</label>
             <input type="text" class="form-input" id="input-ice-physician">
           </div>
           <div class="form-group">
-            <label class="form-label">Emergency Caregiver Contact & Phone</label>
+            <label class="form-label">Emergency Caregiver Contact &amp; Phone</label>
             <input type="text" class="form-input" id="input-ice-contact">
           </div>
         </div>
@@ -1171,8 +1304,10 @@
         </svg>
       </div>
       <div>
-        <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--danger);" id="alarm-toast-title">🚨 BEEP ALERT: MEDICINE DUE NOW!</h4>
-        <p style="font-size: 0.78rem; color: var(--text-muted);" id="alarm-toast-time">Do not forget to take your prescribed dose</p>
+        <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--danger);" id="alarm-toast-title">🚨 BEEP ALERT:
+          MEDICINE DUE NOW!</h4>
+        <p style="font-size: 0.78rem; color: var(--text-muted);" id="alarm-toast-time">Do not forget to take your
+          prescribed dose</p>
       </div>
     </div>
     <div style="margin-bottom: 14px;">
@@ -1190,4 +1325,5 @@
 
   <script src="app.js"></script>
 </body>
+
 </html>
