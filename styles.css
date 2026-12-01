@@ -213,6 +213,221 @@ body.dark-mode .auth-notice {
   background-color: rgba(37, 99, 235, 0.2);
 }
 
+/* Prescription Scanner on Login Screen */
+.auth-card {
+  max-width: 720px;
+}
+
+.rx-scanner-box {
+  background-color: var(--bg-subtle);
+  border: 1.5px dashed var(--primary);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-top: 10px;
+}
+
+.rx-scanner-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.rx-scanner-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rx-scanner-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.rx-scan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rx-upload-btn {
+  margin: 0;
+}
+
+.rx-camera-panel {
+  margin: 10px 0;
+  background-color: #0f172a;
+  border-radius: var(--radius-md);
+  padding: 10px;
+  text-align: center;
+}
+
+.rx-camera-panel video {
+  width: 100%;
+  max-height: 240px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.rx-camera-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.rx-image-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin: 10px 0;
+}
+
+.rx-image-preview-wrap img {
+  width: 68px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.rx-ocr-status {
+  flex: 1;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.rx-ocr-bar-track {
+  height: 6px;
+  background-color: var(--bg-subtle);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.rx-ocr-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--primary), var(--success));
+  transition: width 0.25s ease;
+}
+
+.rx-textarea {
+  background-color: var(--bg-surface);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.rx-schedule-preview {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--success);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-top: 10px;
+}
+
+.rx-preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--success-dark);
+  margin-bottom: 10px;
+}
+
+body.dark-mode .rx-preview-header {
+  color: var(--success);
+}
+
+.btn-clear-rx {
+  background: none;
+  border: none;
+  color: var(--danger);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-clear-rx:hover {
+  text-decoration: underline;
+}
+
+.rx-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.rx-preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background-color: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  border-left: 4px solid var(--primary);
+  font-size: 0.82rem;
+}
+
+.rx-preview-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.rx-preview-item-info strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.rx-preview-item-meta {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.rx-preview-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rx-time-input {
+  padding: 4px 6px;
+  font-size: 0.78rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.rx-remove-btn {
+  background: none;
+  border: none;
+  color: var(--danger);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.rx-remove-btn:hover {
+  background-color: var(--danger-light);
+}
+
 /* App Container Layout */
 .app-container {
   display: flex;
