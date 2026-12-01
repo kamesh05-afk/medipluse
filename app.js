@@ -131,7 +131,10 @@
     walkingSimulatorActive: false,
     walkingIntervalId: null,
     currentUpcomingMed: null,
-    deferredInstallPrompt: null
+    deferredInstallPrompt: null,
+    pendingScannedMeds: [],
+    rxStream: null,
+    tesseractLoading: false
   };
 
   function saveState() {
@@ -271,6 +274,27 @@
     mainAppContainer: document.getElementById('main-app-container'),
     btnQuickFillDemo: document.getElementById('btn-quick-fill-demo'),
 
+    // Prescription Scanner on Auth Gate
+    authRxFile: document.getElementById('auth-rx-file'),
+    btnRxCamera: document.getElementById('btn-rx-camera'),
+    btnRxParse: document.getElementById('btn-rx-parse'),
+    btnLoadSampleRx: document.getElementById('btn-load-sample-rx'),
+    rxCameraPanel: document.getElementById('rx-camera-panel'),
+    rxCameraVideo: document.getElementById('rx-camera-video'),
+    rxCameraCanvas: document.getElementById('rx-camera-canvas'),
+    btnRxCapture: document.getElementById('btn-rx-capture'),
+    btnRxCloseCam: document.getElementById('btn-rx-close-cam'),
+    rxImagePreviewWrap: document.getElementById('rx-image-preview-wrap'),
+    rxImagePreview: document.getElementById('rx-image-preview'),
+    rxOcrStatusText: document.getElementById('rx-ocr-status-text'),
+    rxOcrBarTrack: document.getElementById('rx-ocr-bar-track'),
+    rxOcrBarFill: document.getElementById('rx-ocr-bar-fill'),
+    authRxText: document.getElementById('auth-rx-text'),
+    authRxPreview: document.getElementById('auth-rx-preview'),
+    rxPreviewCount: document.getElementById('rx-preview-count'),
+    authRxPreviewList: document.getElementById('auth-rx-preview-list'),
+    btnRxClear: document.getElementById('btn-rx-clear'),
+
     // Nav & Layout
     sidebar: document.getElementById('sidebar'),
     menuToggle: document.getElementById('menu-toggle'),
@@ -404,6 +428,436 @@
   };
 
   // =========================================================================
+  // Prescription Scanner, OCR & Daily Plan Scheduler Engine
+  // =========================================================================
+  const SAMPLE_PRESCRIPTION = `Patient: John Smith | Age: 58 | Allergies: Penicillin, Peanuts
+1. Tab. Metformin 500mg - 1-0-1 After Food (60 tabs)
+2. Tab. Lisinopril 10mg - 1-0-0 Morning With Food (30 tabs)
+3. Cap. Vitamin D3 1000 IU - 0-1-0 Afternoon After Food (30 caps)
+4. Tab. Atorvastatin 20mg - 0-0-1 Night After Food (30 days)`;
+
+  const CATEGORY_RULES = [
+    { keywords: ['metformin', 'glimepiride', 'insulin', 'gliclazide', 'sitagliptin', 'sugar', 'diab'], category: 'Diabetes', color: '#2563eb' },
+    { keywords: ['lisinopril', 'amlodipine', 'atenolol', 'losartan', 'atorvastatin', 'rosuvastatin', 'aspirin', 'telmisartan', 'bp', 'heart'], category: 'Blood Pressure', color: '#f59e0b' },
+    { keywords: ['amoxicillin', 'azithromycin', 'ciprofloxacin', 'cefixime', 'augmentin', 'doxycycline', 'antibiotic'], category: 'Antibiotic', color: '#f43f5e' },
+    { keywords: ['paracetamol', 'ibuprofen', 'acetaminophen', 'diclofenac', 'naproxen', 'dolo', 'pain'], category: 'Pain Relief', color: '#8b5cf6' },
+    { keywords: ['vitamin', 'calcium', 'zinc', 'iron', 'folic', 'b12', 'd3', 'omega', 'multivitamin'], category: 'Vitamin', color: '#10b981' }
+  ];
+
+  function inferMedCategory(name) {
+    const lower = name.toLowerCase();
+    for (const rule of CATEGORY_RULES) {
+      if (rule.keywords.some(k => lower.includes(k))) {
+        return { category: rule.category, color: rule.color };
+      }
+    }
+    return { category: 'General', color: '#2563eb' };
+  }
+
+  function extractExplicitTimes(line) {
+    const times = [];
+    const timeRegex = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/gi;
+    let match;
+    while ((match = timeRegex.exec(line)) !== null) {
+      let h = parseInt(match[1], 10);
+      const m = match[2] ? parseInt(match[2], 10) : 0;
+      const period = match[3].toLowerCase();
+      if (period === 'pm' && h < 12) h += 12;
+      if (period === 'am' && h === 12) h = 0;
+      if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+        times.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+      }
+    }
+    return [...new Set(times)];
+  }
+
+  function parseFrequencyTimes(line) {
+    // 1. Check explicit AM/PM times first
+    const explicit = extractExplicitTimes(line);
+    if (explicit.length > 0) return explicit;
+
+    // 2. Check 4-part notation e.g. 1-1-1-1
+    const fourPart = line.match(/\b([01])\s*[-/]\s*([01])\s*[-/]\s*([01])\s*[-/]\s*([01])\b/);
+    if (fourPart) {
+      const slots = ['08:00', '13:00', '18:00', '22:00'];
+      const picked = [];
+      for (let i = 1; i <= 4; i++) {
+        if (fourPart[i] === '1') picked.push(slots[i - 1]);
+      }
+      if (picked.length > 0) return picked;
+    }
+
+    // 3. Check 3-part notation e.g. 1-0-1, 1-1-1, 0-0-1
+    const threePart = line.match(/\b([01])\s*[-/]\s*([01])\s*[-/]\s*([01])\b/);
+    if (threePart) {
+      const slots = ['08:00', '13:00', '21:00'];
+      const picked = [];
+      for (let i = 1; i <= 3; i++) {
+        if (threePart[i] === '1') picked.push(slots[i - 1]);
+      }
+      if (picked.length > 0) return picked;
+    }
+
+    const lower = line.toLowerCase();
+
+    // 4. Medical abbreviations & frequency words
+    if (/\b(qid|4\s*times|four\s*times|every\s*6\s*hours)\b/i.test(lower)) {
+      return ['08:00', '13:00', '18:00', '22:00'];
+    }
+    if (/\b(tds|tid|3\s*times|thrice|three\s*times|every\s*8\s*hours)\b/i.test(lower)) {
+      return ['08:00', '13:00', '21:00'];
+    }
+    if (/\b(bd|bid|twice|2\s*times|two\s*times|every\s*12\s*hours)\b/i.test(lower)) {
+      return ['08:00', '21:00'];
+    }
+
+    // 5. Time-of-day keywords
+    const keywordTimes = [];
+    if (/\b(morning|breakfast|am)\b/i.test(lower)) keywordTimes.push('08:00');
+    if (/\b(afternoon|lunch|noon|midday)\b/i.test(lower)) keywordTimes.push('13:00');
+    if (/\b(evening|tea)\b/i.test(lower)) keywordTimes.push('18:00');
+    if (/\b(night|bedtime|dinner|hs|sleep)\b/i.test(lower)) keywordTimes.push('21:00');
+    if (keywordTimes.length > 0) return [...new Set(keywordTimes)];
+
+    if (/\b(od|once\s*(?:a\s*)?day|once\s*daily|daily)\b/i.test(lower)) {
+      return ['08:00'];
+    }
+
+    return ['08:00'];
+  }
+
+  function parsePrescriptionText(rawText) {
+    if (!rawText || !rawText.trim()) return { patientInfo: {}, schedule: [] };
+
+    const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const patientInfo = {};
+    const schedule = [];
+
+    lines.forEach((rawLine, lineIdx) => {
+      // Extract optional patient metadata if present
+      const nameMatch = rawLine.match(/(?:patient(?:\s*name)?|name)\s*[:\-]\s*([^|\n,]+)/i);
+      if (nameMatch) patientInfo.name = nameMatch[1].trim();
+
+      const ageMatch = rawLine.match(/\bage\s*[:\-]\s*(\d{1,3})/i);
+      if (ageMatch) patientInfo.age = ageMatch[1].trim();
+
+      const addrMatch = rawLine.match(/\baddress\s*[:\-]\s*([^|\n]+)/i);
+      if (addrMatch) patientInfo.address = addrMatch[1].trim();
+
+      const allergyMatch = rawLine.match(/\ballerg(?:y|ies)\s*[:\-]\s*([^|\n]+)/i);
+      if (allergyMatch) patientInfo.allergies = allergyMatch[1].trim();
+
+      // Skip pure metadata/header lines unless they also contain dosage/frequency info
+      const looksLikeMetadataOnly = /^(?:patient(?:\s*name)?|name|age|gender|address|phone|allerg(?:y|ies)|dr\.?|doctor|date|diagnosis|rx)\s*[:\-]/i.test(rawLine)
+        && !/\d+\s*(?:mg|mcg|iu|ml|g|tablet|tab|cap)|[01]-[01]-[01]|\b(?:od|bd|tds|qid|hs)\b/i.test(rawLine);
+      if (looksLikeMetadataOnly) return;
+
+      // Detect form
+      let form = 'Tablet';
+      if (/\b(cap|caps|capsule|capsules)\b/i.test(rawLine)) form = 'Capsule';
+      else if (/\b(syrup|syp|susp|suspension|liquid|ml)\b/i.test(rawLine)) form = 'Syrup';
+      else if (/\b(drop|drops)\b/i.test(rawLine)) form = 'Drops';
+      else if (/\b(inj|injection)\b/i.test(rawLine)) form = 'Injection';
+      else if (/\b(inhaler|puff|puffs|rotacap)\b/i.test(rawLine)) form = 'Inhaler';
+
+      // Detect dosage
+      const dosageMatch = rawLine.match(/\b(\d+(?:\.\d+)?\s*(?:mg|mcg|iu|ml|g|units?|puffs?))\b/i);
+      const dosage = dosageMatch ? dosageMatch[1].replace(/\s+/g, ' ').trim() : '1 dose';
+
+      // Detect meal instruction
+      let food = 'After Food';
+      if (/\b(before\s*(?:food|meal|meals|breakfast|lunch|dinner)|pre[- ]?meal|\bac\b|a\.c\.)\b/i.test(rawLine)) {
+        food = 'Before Food';
+      } else if (/\b(empty\s*stomach|fasting)\b/i.test(rawLine)) {
+        food = 'Empty Stomach';
+      } else if (/\b(with\s*(?:food|meal|meals))\b/i.test(rawLine)) {
+        food = 'With Food';
+      } else if (/\b(anytime|as\s*needed|sos)\b/i.test(rawLine)) {
+        food = 'Anytime';
+      }
+
+      // Parse daily schedule times
+      const times = parseFrequencyTimes(rawLine);
+
+      // Detect stock quantity or duration in days
+      let stock = 30;
+      const qtyMatch = rawLine.match(/(?:\bqty\s*[:\-]?\s*|\bx\s*|\(\s*)(\d+)\s*(?:tabs?|tablets?|caps?|capsules?|pills?|nos?|units?)?\b/i);
+      const explicitTabCount = rawLine.match(/\b(\d+)\s*(?:tabs?|tablets?|caps?|capsules?|pills?|nos?)\b/i);
+      const daysMatch = rawLine.match(/\b(?:for\s*)?(\d+)\s*days?\b/i);
+
+      if (explicitTabCount) {
+        stock = parseInt(explicitTabCount[1], 10);
+      } else if (daysMatch) {
+        stock = parseInt(daysMatch[1], 10) * times.length;
+      } else if (qtyMatch) {
+        stock = parseInt(qtyMatch[1], 10);
+      }
+
+      // Clean medicine name
+      let cleanName = rawLine
+        .replace(/^\s*(?:\d+[.)]|\*|-|•|rx\s*:?)\s*/i, '')
+        .replace(/\b(?:tab|tabs|tablet|tablets|cap|caps|capsule|capsules|syp|syrup|inj|injection|drop|drops)\.?\s+/gi, ' ')
+        .replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|iu|ml|g|units?|puffs?)\b/gi, '')
+        .replace(/\b[01]\s*[-/]\s*[01]\s*[-/]\s*[01](?:\s*[-/]\s*[01])?\b/g, '')
+        .replace(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, '')
+        .replace(/\b(?:od|bd|bid|tds|tid|qid|hs|sos|once\s*(?:a\s*)?day|twice\s*(?:a\s*)?day|thrice\s*(?:a\s*)?day|once\s*daily|twice\s*daily|daily|morning|afternoon|evening|night|bedtime|breakfast|lunch|dinner)\b/gi, '')
+        .replace(/\b(?:before|after|with)\s*(?:food|meal|meals|breakfast|lunch|dinner)\b/gi, '')
+        .replace(/\b(?:empty\s*stomach|fasting|anytime|as\s*needed|post[- ]?meal|pre[- ]?meal)\b/gi, '')
+        .replace(/\(.*?\)/g, '')
+        .replace(/\b(?:for\s*)?\d+\s*(?:days?|tabs?|tablets?|caps?|capsules?|pills?|nos?)\b/gi, '')
+        .replace(/[-–:|,]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!cleanName || cleanName.length < 2) return;
+
+      // Capitalize first letter of each word
+      cleanName = cleanName.replace(/\b\w/g, c => c.toUpperCase());
+
+      const { category, color } = inferMedCategory(cleanName);
+      const threshold = Math.max(3, Math.min(10, times.length * 3));
+
+      times.forEach((timeVal, tIdx) => {
+        schedule.push({
+          id: `med-rx-${Date.now()}-${lineIdx}-${tIdx}`,
+          name: cleanName,
+          dosage,
+          form,
+          food,
+          category,
+          time: timeVal,
+          stock,
+          threshold,
+          color,
+          takenToday: false,
+          lastTakenDate: null,
+          instructions: `Scanned from Rx: Take ${dosage} (${food}).`
+        });
+      });
+    });
+
+    // Sort chronologically
+    schedule.sort((a, b) => parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time));
+    return { patientInfo, schedule };
+  }
+
+  function applyParsedPatientInfo(patientInfo) {
+    if (!patientInfo) return;
+    const nameEl = document.getElementById('auth-name');
+    const ageEl = document.getElementById('auth-age');
+    const addrEl = document.getElementById('auth-address');
+    const allergyEl = document.getElementById('auth-allergies');
+
+    if (patientInfo.name && nameEl && !nameEl.value.trim()) nameEl.value = patientInfo.name;
+    if (patientInfo.age && ageEl && !ageEl.value.trim()) ageEl.value = patientInfo.age;
+    if (patientInfo.address && addrEl && !addrEl.value.trim()) addrEl.value = patientInfo.address;
+    if (patientInfo.allergies && allergyEl && !allergyEl.value.trim()) allergyEl.value = patientInfo.allergies;
+  }
+
+  function parseAndPreviewPrescription() {
+    if (!dom.authRxText) return;
+    const text = dom.authRxText.value;
+    const { patientInfo, schedule } = parsePrescriptionText(text);
+
+    applyParsedPatientInfo(patientInfo);
+    state.pendingScannedMeds = schedule;
+    renderScannedRxPreview();
+
+    if (schedule.length === 0 && text.trim()) {
+      alert('No medicines could be detected from that text. Try writing one medicine per line, e.g.:\nMetformin 500mg - 1-0-1 After Food');
+    }
+  }
+
+  function renderScannedRxPreview() {
+    if (!dom.authRxPreview || !dom.authRxPreviewList || !dom.rxPreviewCount) return;
+
+    const meds = state.pendingScannedMeds;
+    if (!meds || meds.length === 0) {
+      dom.authRxPreview.style.display = 'none';
+      dom.authRxPreviewList.innerHTML = '';
+      return;
+    }
+
+    dom.authRxPreview.style.display = 'block';
+    dom.rxPreviewCount.textContent = `✅ ${meds.length} Daily Dose(s) Scheduled`;
+    dom.authRxPreviewList.innerHTML = '';
+
+    meds.forEach((med, idx) => {
+      const row = document.createElement('div');
+      row.className = 'rx-preview-item';
+      row.style.borderLeftColor = med.color;
+      row.innerHTML = `
+        <div class="rx-preview-item-info">
+          <strong>${med.name} (${med.dosage} • ${med.form})</strong>
+          <div class="rx-preview-item-meta">🍽️ ${med.food} • 📦 Stock: ${med.stock} • 🏷️ ${med.category}</div>
+        </div>
+        <div class="rx-preview-item-actions">
+          <input type="time" class="rx-time-input" value="${med.time}" onchange="app.updateScannedMedTime(${idx}, this.value)" title="Adjust reminder time">
+          <button type="button" class="rx-remove-btn" onclick="app.removeScannedMed(${idx})" title="Remove dose">✕</button>
+        </div>
+      `;
+      dom.authRxPreviewList.appendChild(row);
+    });
+  }
+
+  function updateScannedMedTime(index, newTime) {
+    if (state.pendingScannedMeds[index] && newTime) {
+      state.pendingScannedMeds[index].time = newTime;
+    }
+  }
+
+  function removeScannedMed(index) {
+    state.pendingScannedMeds.splice(index, 1);
+    renderScannedRxPreview();
+  }
+
+  function clearScannedRx() {
+    state.pendingScannedMeds = [];
+    if (dom.authRxText) dom.authRxText.value = '';
+    if (dom.rxImagePreviewWrap) dom.rxImagePreviewWrap.style.display = 'none';
+    renderScannedRxPreview();
+  }
+
+  function loadSamplePrescription() {
+    if (!dom.authRxText) return;
+    dom.authRxText.value = SAMPLE_PRESCRIPTION;
+    parseAndPreviewPrescription();
+  }
+
+  function loadTesseractScript() {
+    return new Promise((resolve, reject) => {
+      if (window.Tesseract) {
+        resolve(window.Tesseract);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      const timer = setTimeout(() => reject(new Error('OCR script load timed out')), 10000);
+      script.onload = () => {
+        clearTimeout(timer);
+        resolve(window.Tesseract);
+      };
+      script.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Unable to load OCR library (offline or blocked)'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  async function runOcrOnImageSource(imageSrc) {
+    if (dom.rxImagePreviewWrap) dom.rxImagePreviewWrap.style.display = 'flex';
+    if (dom.rxImagePreview) dom.rxImagePreview.src = imageSrc;
+    if (dom.rxOcrStatusText) dom.rxOcrStatusText.textContent = '🔍 Loading prescription scanner (OCR)...';
+    if (dom.rxOcrBarTrack) dom.rxOcrBarTrack.style.display = 'block';
+    if (dom.rxOcrBarFill) dom.rxOcrBarFill.style.width = '15%';
+
+    try {
+      const Tesseract = await loadTesseractScript();
+      if (dom.rxOcrStatusText) dom.rxOcrStatusText.textContent = '📖 Reading prescription text...';
+      const result = await Tesseract.recognize(imageSrc, 'eng', {
+        logger: (m) => {
+          if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+            const pct = Math.max(20, Math.round(m.progress * 100));
+            if (dom.rxOcrBarFill) dom.rxOcrBarFill.style.width = `${pct}%`;
+            if (dom.rxOcrStatusText) dom.rxOcrStatusText.textContent = `📖 Scanning prescription... ${pct}%`;
+          }
+        }
+      });
+
+      const extractedText = (result && result.data && result.data.text) ? result.data.text.trim() : '';
+      if (dom.rxOcrBarFill) dom.rxOcrBarFill.style.width = '100%';
+
+      if (extractedText) {
+        if (dom.authRxText) dom.authRxText.value = extractedText;
+        const { patientInfo, schedule } = parsePrescriptionText(extractedText);
+        applyParsedPatientInfo(patientInfo);
+        state.pendingScannedMeds = schedule;
+        renderScannedRxPreview();
+
+        if (schedule.length > 0) {
+          if (dom.rxOcrStatusText) dom.rxOcrStatusText.textContent = `✅ Scanned! Scheduled ${schedule.length} daily dose(s). Verify times below.`;
+        } else {
+          if (dom.rxOcrStatusText) dom.rxOcrStatusText.textContent = '⚠️ Text extracted, please tidy medicine lines below and click "Scan & Generate Plan".';
+        }
+      } else {
+        if (dom.rxOcrStatusText) dom.rxOcrStatusText.textContent = '⚠️ Could not read handwriting clearly. Please type/edit prescription lines below.';
+      }
+    } catch (err) {
+      console.warn('OCR fallback:', err);
+      if (dom.rxOcrBarTrack) dom.rxOcrBarTrack.style.display = 'none';
+      if (dom.rxOcrStatusText) {
+        dom.rxOcrStatusText.textContent = '📎 Image attached! Offline OCR unavailable — type/paste the medicines below or click "⚡ Sample Rx", then click "Scan & Generate Plan".';
+      }
+      if (dom.authRxText) dom.authRxText.focus();
+    }
+  }
+
+  function handleRxFileUpload(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    if (file.type.startsWith('text/') || file.name.toLowerCase().endsWith('.txt')) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        if (dom.authRxText) dom.authRxText.value = ev.target.result;
+        parseAndPreviewPrescription();
+      };
+      reader.readAsText(file);
+      return;
+    }
+
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        runOcrOnImageSource(ev.target.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  async function startRxCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert('Camera access is not supported in this browser. Please upload a prescription photo instead.');
+      return;
+    }
+    try {
+      state.rxStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false
+      });
+      if (dom.rxCameraVideo) {
+        dom.rxCameraVideo.srcObject = state.rxStream;
+      }
+      if (dom.rxCameraPanel) dom.rxCameraPanel.style.display = 'block';
+    } catch (err) {
+      alert('Unable to access camera: ' + err.message + '. You can upload a prescription image instead.');
+    }
+  }
+
+  function stopRxCamera() {
+    if (state.rxStream) {
+      state.rxStream.getTracks().forEach(t => t.stop());
+      state.rxStream = null;
+    }
+    if (dom.rxCameraVideo) dom.rxCameraVideo.srcObject = null;
+    if (dom.rxCameraPanel) dom.rxCameraPanel.style.display = 'none';
+  }
+
+  function captureRxPhoto() {
+    if (!dom.rxCameraVideo || !dom.rxCameraCanvas) return;
+    const video = dom.rxCameraVideo;
+    const canvas = dom.rxCameraCanvas;
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/png');
+    stopRxCamera();
+    runOcrOnImageSource(dataUrl);
+  }
+
+  // =========================================================================
   // Patient Registration & Login Handling
   // =========================================================================
   function checkAuth() {
@@ -419,6 +873,15 @@
 
   function handleAuthLogin(e) {
     e.preventDefault();
+    stopRxCamera();
+
+    // Auto-parse prescription text if user typed it without clicking "Scan & Generate Plan"
+    if (state.pendingScannedMeds.length === 0 && dom.authRxText && dom.authRxText.value.trim()) {
+      const { patientInfo, schedule } = parsePrescriptionText(dom.authRxText.value);
+      applyParsedPatientInfo(patientInfo);
+      state.pendingScannedMeds = schedule;
+    }
+
     const name = document.getElementById('auth-name').value.trim();
     const age = parseInt(document.getElementById('auth-age').value, 10);
     const gender = document.getElementById('auth-gender').value;
@@ -437,8 +900,15 @@
       phone,
       ice,
       allergies,
-      physician: 'Dr. Sarah Adams (+1 555-0199)'
+      physician: 'Dr. Sarah Adams (+1 555-0199)',
+      scannedPrescription: dom.authRxText ? dom.authRxText.value.trim() : ''
     };
+
+    // Apply scanned prescription as the active daily medicine schedule
+    if (state.pendingScannedMeds.length > 0) {
+      state.medications = state.pendingScannedMeds.map(m => ({ ...m }));
+      state.pendingScannedMeds = [];
+    }
 
     saveState();
 
@@ -447,9 +917,10 @@
       Notification.requestPermission();
     }
 
-    // Play welcome chime
+    // Play welcome chime & announce scheduled count
     playGentleChime();
-    speakReminder(`Welcome ${name}. Your smart medicine reminder and stock tracker is now active.`);
+    const medCount = state.medications.length;
+    speakReminder(`Welcome ${name}. Your daily medicine plan with ${medCount} scheduled doses is now active.`);
 
     checkAuth();
   }
@@ -746,6 +1217,29 @@
   // =========================================================================
   // Medicine Actions: Take, Snooze, Skip, Add, Refill, Delete
   // =========================================================================
+  function syncMedStock(med, newStock) {
+    const key = `${med.name.trim().toLowerCase()}||${med.dosage.trim().toLowerCase()}`;
+    state.medications.forEach(m => {
+      const mKey = `${m.name.trim().toLowerCase()}||${m.dosage.trim().toLowerCase()}`;
+      if (mKey === key) {
+        m.stock = newStock;
+      }
+    });
+  }
+
+  function getUniqueStockMeds() {
+    const map = new Map();
+    state.medications.forEach(m => {
+      const key = `${m.name.trim().toLowerCase()}||${m.dosage.trim().toLowerCase()}`;
+      if (!map.has(key)) {
+        map.set(key, { med: m, dosesPerDay: 1 });
+      } else {
+        map.get(key).dosesPerDay += 1;
+      }
+    });
+    return Array.from(map.values());
+  }
+
   function takeMedicine(medId) {
     const med = state.medications.find(m => m.id === medId);
     if (!med) return;
@@ -760,8 +1254,9 @@
     med.takenToday = true;
     med.lastTakenDate = getTodayDateString();
 
-    // Auto-decrement stock!
-    med.stock = Math.max(0, med.stock - 1);
+    // Auto-decrement stock and sync across all daily doses of this medicine
+    const newStock = Math.max(0, med.stock - 1);
+    syncMedStock(med, newStock);
 
     dismissAlarm();
     saveState();
@@ -939,7 +1434,8 @@
 
     const med = state.medications.find(m => m.id === medId);
     if (med && qty > 0) {
-      med.stock += qty;
+      const newStock = med.stock + qty;
+      syncMedStock(med, newStock);
       saveState();
       closeModal('modal-refill-stock');
       renderAllViews();
@@ -1143,7 +1639,7 @@
       dom.badgeDueCount.style.display = untakenCount > 0 ? 'inline-block' : 'none';
     }
 
-    const lowStockCount = state.medications.filter(m => m.stock <= m.threshold).length;
+    const lowStockCount = getUniqueStockMeds().filter(({ med }) => med.stock <= med.threshold).length;
     if (dom.badgeLowStock) {
       dom.badgeLowStock.textContent = lowStockCount;
       dom.badgeLowStock.style.display = lowStockCount > 0 ? 'inline-block' : 'none';
@@ -1167,7 +1663,7 @@
     const totalMeds = state.medications.length;
     const takenMeds = state.medications.filter(m => m.takenToday).length;
     const adherenceRate = totalMeds > 0 ? Math.round((takenMeds / totalMeds) * 100) : 100;
-    const lowStockCount = state.medications.filter(m => m.stock <= m.threshold).length;
+    const lowStockCount = getUniqueStockMeds().filter(({ med }) => med.stock <= med.threshold).length;
 
     if (dom.dashAdherence) dom.dashAdherence.textContent = `${adherenceRate}%`;
     if (dom.dashDosesTaken) dom.dashDosesTaken.textContent = `${takenMeds} / ${totalMeds}`;
@@ -1239,9 +1735,9 @@
         </div>
         <div class="med-actions">
           ${med.takenToday
-            ? `<span class="badge" style="background-color: var(--success-light); color: var(--success-dark); font-size: 0.8rem; font-weight: 700; padding: 6px 12px; border-radius: var(--radius-full);">✓ Taken</span>`
-            : `<button class="btn btn-sm btn-primary" onclick="app.takeMedicine('${med.id}')">Take Dose</button>`
-          }
+          ? `<span class="badge" style="background-color: var(--success-light); color: var(--success-dark); font-size: 0.8rem; font-weight: 700; padding: 6px 12px; border-radius: var(--radius-full);">✓ Taken</span>`
+          : `<button class="btn btn-sm btn-primary" onclick="app.takeMedicine('${med.id}')">Take Dose</button>`
+        }
         </div>
       `;
       dom.dashTimelinePreview.appendChild(card);
@@ -1252,8 +1748,8 @@
     if (!dom.dashStockPreview) return;
     dom.dashStockPreview.innerHTML = '';
 
-    state.medications.forEach(med => {
-      const estDays = Math.max(0, Math.floor(med.stock / 1));
+    getUniqueStockMeds().forEach(({ med, dosesPerDay }) => {
+      const estDays = Math.max(0, Math.floor(med.stock / dosesPerDay));
       const isLow = med.stock <= med.threshold;
       const isCritical = med.stock === 0;
 
@@ -1267,7 +1763,7 @@
       item.style.marginBottom = '14px';
       item.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-size: 0.85rem;">
-          <strong style="color: var(--text-primary);">${med.name}</strong>
+          <strong style="color: var(--text-primary);">${med.name} <span style="font-weight: 500; color: var(--text-muted);">(${dosesPerDay}x/day)</span></strong>
           <span>
             <strong style="color: ${isCritical ? 'var(--danger)' : isLow ? 'var(--warning)' : 'var(--text-primary)'};">${med.stock} pills</strong> left
             (${estDays} days)
@@ -1347,11 +1843,11 @@
           </div>
           <div class="med-actions">
             ${med.takenToday
-              ? `<span class="badge" style="background-color: var(--success-light); color: var(--success-dark); font-size: 0.85rem; font-weight: 700; padding: 6px 14px; border-radius: var(--radius-full);">✓ Taken Today</span>`
-              : `<button class="btn btn-success" onclick="app.takeMedicine('${med.id}')">Take Dose</button>
+            ? `<span class="badge" style="background-color: var(--success-light); color: var(--success-dark); font-size: 0.85rem; font-weight: 700; padding: 6px 14px; border-radius: var(--radius-full);">✓ Taken Today</span>`
+            : `<button class="btn btn-success" onclick="app.takeMedicine('${med.id}')">Take Dose</button>
                  <button class="btn btn-outline" onclick="app.snoozeMedicine('${med.id}', 10)">Snooze</button>
                  <button class="btn btn-outline" onclick="app.skipMedicine('${med.id}')">Skip</button>`
-            }
+          }
             <button class="icon-btn" onclick="app.openAddMedicineModal('${med.id}')" title="Edit Medication">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"/>
@@ -1379,7 +1875,8 @@
     dom.stockGridContainer.innerHTML = '';
     if (dom.stockAlertBannerContainer) dom.stockAlertBannerContainer.innerHTML = '';
 
-    const lowStockMeds = state.medications.filter(m => m.stock <= m.threshold);
+    const uniqueMeds = getUniqueStockMeds();
+    const lowStockMeds = uniqueMeds.filter(({ med }) => med.stock <= med.threshold);
 
     if (lowStockMeds.length > 0 && dom.stockAlertBannerContainer) {
       const banner = document.createElement('div');
@@ -1393,7 +1890,7 @@
           <div>
             <h4 style="font-weight: 800; font-size: 1.05rem;">⚠️ Attention: ${lowStockMeds.length} Medication(s) Running Low</h4>
             <p style="font-size: 0.85rem; margin-top: 2px;">
-              ${lowStockMeds.map(m => `<strong>${m.name}</strong> (${m.stock} left)`).join(', ')} need refilling to avoid missing doses.
+              ${lowStockMeds.map(({ med }) => `<strong>${med.name}</strong> (${med.stock} left)`).join(', ')} need refilling to avoid missing doses.
             </p>
           </div>
           <button class="btn btn-primary" onclick="app.exportRefillList()">Order Refill List</button>
@@ -1402,10 +1899,10 @@
       dom.stockAlertBannerContainer.appendChild(banner);
     }
 
-    state.medications.forEach(med => {
+    uniqueMeds.forEach(({ med, dosesPerDay }) => {
       const isCritical = med.stock <= 0;
       const isLow = med.stock <= med.threshold;
-      const daysLeft = Math.max(0, Math.floor(med.stock / 1));
+      const daysLeft = Math.max(0, Math.floor(med.stock / dosesPerDay));
       const percent = Math.min(100, Math.round((med.stock / 60) * 100));
 
       let barClass = 'healthy';
@@ -1599,8 +2096,16 @@
     if (!dom.docTableBody) return;
     dom.docTableBody.innerHTML = '';
 
+    const doseCountByKey = {};
+    state.medications.forEach(m => {
+      const key = `${m.name.trim().toLowerCase()}||${m.dosage.trim().toLowerCase()}`;
+      doseCountByKey[key] = (doseCountByKey[key] || 0) + 1;
+    });
+
     state.medications.forEach(med => {
-      const daysLeft = Math.max(0, Math.floor(med.stock / 1));
+      const key = `${med.name.trim().toLowerCase()}||${med.dosage.trim().toLowerCase()}`;
+      const dosesPerDay = doseCountByKey[key] || 1;
+      const daysLeft = Math.max(0, Math.floor(med.stock / dosesPerDay));
       const isLow = med.stock <= med.threshold;
 
       const tr = document.createElement('tr');
@@ -1616,9 +2121,9 @@
         <td style="padding: 12px 10px;">~${daysLeft} days</td>
         <td style="padding: 12px 10px;">
           ${isLow
-            ? '<span style="color: var(--danger); font-weight: 700;">⚠️ REFILL REQUIRED</span>'
-            : '<span style="color: var(--success); font-weight: 600;">Adequate</span>'
-          }
+          ? '<span style="color: var(--danger); font-weight: 700;">⚠️ REFILL REQUIRED</span>'
+          : '<span style="color: var(--success); font-weight: 600;">Adequate</span>'
+        }
         </td>
       `;
       dom.docTableBody.appendChild(tr);
@@ -1626,7 +2131,8 @@
   }
 
   function exportRefillList() {
-    const lowStock = state.medications.filter(m => m.stock <= m.threshold);
+    const uniqueMeds = getUniqueStockMeds();
+    const lowStock = uniqueMeds.filter(({ med }) => med.stock <= med.threshold).map(({ med }) => med);
     const pName = state.user ? state.user.name : 'Patient';
     const pAge = state.user ? state.user.age : '58';
     const pDoc = state.user ? state.user.physician : 'Dr. Sarah Adams';
@@ -1635,7 +2141,7 @@
 
     if (lowStock.length === 0) {
       message += `All medications currently have adequate stock. Here is the full active prescription list:\n`;
-      state.medications.forEach(m => {
+      uniqueMeds.forEach(({ med: m }) => {
         message += `- ${m.name} ${m.dosage} (${m.form}): Current stock ${m.stock} pills.\n`;
       });
     } else {
@@ -1717,6 +2223,29 @@
     // Quick Demo Fill button
     if (dom.btnQuickFillDemo) {
       dom.btnQuickFillDemo.addEventListener('click', quickFillDemo);
+    }
+
+    // Prescription Scanner Event Listeners (Login Page)
+    if (dom.authRxFile) {
+      dom.authRxFile.addEventListener('change', handleRxFileUpload);
+    }
+    if (dom.btnRxCamera) {
+      dom.btnRxCamera.addEventListener('click', startRxCamera);
+    }
+    if (dom.btnRxCapture) {
+      dom.btnRxCapture.addEventListener('click', captureRxPhoto);
+    }
+    if (dom.btnRxCloseCam) {
+      dom.btnRxCloseCam.addEventListener('click', stopRxCamera);
+    }
+    if (dom.btnRxParse) {
+      dom.btnRxParse.addEventListener('click', parseAndPreviewPrescription);
+    }
+    if (dom.btnLoadSampleRx) {
+      dom.btnLoadSampleRx.addEventListener('click', loadSamplePrescription);
+    }
+    if (dom.btnRxClear) {
+      dom.btnRxClear.addEventListener('click', clearScannedRx);
     }
 
     // Nav tabs
@@ -1872,6 +2401,8 @@
   window.app = {
     handleAuthLogin,
     handleLogout,
+    updateScannedMedTime,
+    removeScannedMed,
     switchTab,
     takeMedicine,
     snoozeMedicine,
