@@ -723,16 +723,36 @@
                 </div>
               </div>
 
-              <!-- Quick Log Buttons -->
-              <div style="margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                <span
-                  style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-right: 6px;">Quick
-                  Add:</span>
-                <button class="btn btn-sm btn-outline" onclick="app.addSteps(500)">+500 steps (Short walk)</button>
-                <button class="btn btn-sm btn-outline" onclick="app.addSteps(1000)">+1,000 steps</button>
-                <button class="btn btn-sm btn-outline" onclick="app.addSteps(2500)">+2,500 steps (Brisk walk)</button>
-                <button class="btn btn-sm btn-outline" onclick="app.addSteps(5000)">+5,000 steps</button>
-              </div>
+             <!-- Quick Log Buttons -->
+<div style="margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+
+    <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-right: 6px;">
+        Quick Add:
+    </span>
+
+    <button class="btn btn-sm btn-outline" onclick="app.addSteps(500)">
+        +500 steps (Short walk)
+    </button>
+
+    <button class="btn btn-sm btn-outline" onclick="app.addSteps(1000)">
+        +1,000 steps
+    </button>
+
+    <button class="btn btn-sm btn-outline" onclick="app.addSteps(2500)">
+        +2,500 steps (Brisk walk)
+    </button>
+
+    <button class="btn btn-sm btn-outline" onclick="app.addSteps(5000)">
+        +5,000 steps
+    </button>
+
+    <!-- Reset Today's Steps -->
+    <button class="btn btn-sm btn-outline"
+        onclick="app.resetTodaySteps()">
+        ↻ Reset Today
+    </button>
+
+</div>
 
               <!-- Live Walking Simulator / Pedometer Mode -->
               <div class="walking-sim-bar">
